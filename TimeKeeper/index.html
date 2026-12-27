@@ -1,0 +1,817 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
+    <meta name="theme-color" content="#2563eb" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <link rel="icon" href="assets/timekeeper-icon.svg" type="image/svg+xml" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <title>TimeKeeper Pro - Offline</title>
+    <!-- Chart.js for graphs -->
+    <script defer src="src/shared/vendor/chart.umd.js?v=4.6.1"></script>
+    <link rel="stylesheet" href="style.css?v=53">
+  </head>
+  <body>
+    <div class="sidebar" role="navigation" aria-label="Main navigation">
+      <div class="logo">TimeKeeper&nbsp;Pro</div>
+      <ul id="navList">
+        <!-- Set Dashboard tab as the default launch section. -->
+        <li data-section="dashboard" class="active">Today</li>
+        <li data-section="timer">Timer</li>
+        <li data-section="company">Outreach</li>
+        <li data-section="projects">Projects</li>
+        <li data-section="entries">Entries</li>
+        <li data-section="review">Review</li>
+        <li data-section="importExport">Import/Export</li>
+        <li data-section="codex">AI Activity</li>
+        <li data-section="analytics">Reports</li>
+        <li data-section="todo">Workouts</li>
+        <li data-section="grocery">Finances</li>
+      </ul>
+    </div>
+    <div class="content">
+      <header class="app-header">
+        <a class="app-brand" href="#dashboard" aria-label="TimeKeeper Today"><img src="assets/timekeeper-icon.svg" alt="" width="28" height="28" />TimeKeeper</a>
+        <time id="appDate" class="app-date"></time>
+      </header>
+      <div id="todayCommandPanel" class="today-command-panel" aria-live="polite"></div>
+      <div id="mobileSyncStatus" class="mobile-sync-status" aria-live="polite"></div>
+      <!-- Dashboard Section -->
+      <section id="dashboard" class="section">
+        <h2 class="mb-4" style="font-size:1.25rem; font-weight:600;">Dashboard</h2>
+        <div class="stats-grid" id="statsGrid"></div>
+        <div id="projectOverview"></div>
+        <details class="optional-details"><summary>Project details and estimated value</summary><div id="detailedBreakdown"></div></details>
+
+        <!-- Recommendations Section: dynamically populated with suggested projects to work on -->
+
+
+        <div id="appHealthPanel" class="app-health-panel"></div>
+      </section>
+      <!-- Timer Section -->
+      <section id="timer" class="section">
+        <h2 class="mb-4" style="font-size:1.25rem; font-weight:600;">Timer</h2>
+        <div id="startTimerPro" class="card">
+          <h3 style="margin:0 0 0.5rem 0; font-size:1.1rem; font-weight:600;">Start Timer</h3>
+          <div id="timerEmptyState" class="timer-empty-state" hidden>
+            <strong>A place for your next focus session.</strong>
+            <p>Add a project to start tracking your time.</p>
+            <a class="btn primary" href="#projects">Create a project</a>
+          </div>
+          <label for="timerProjectPro" style="margin-bottom:0.25rem; font-weight:500;">Project</label>
+          <select id="timerProjectPro" style="padding:0.5rem; margin-bottom:0.5rem; width:100%; border:1px solid #cbd5e1; border-radius:0.375rem;"></select>
+          <!-- Allow the user to choose the initial focus factor when starting a timer -->
+          <label for="startFactorPro" style="margin-bottom:0.25rem; font-weight:500;">Focus</label>
+          <select id="startFactorPro" style="padding:0.5rem; margin-bottom:0.5rem; width:100%; border:1px solid #cbd5e1; border-radius:0.375rem;">
+            <option value="1" selected>100% - you</option>
+            <option value="1.5">150% - you + agent</option>
+            <option value="2">200% - you + 2+ agents</option>
+            <option value="0.5">50% - agent</option>
+            <option value="0.25">25% - unmonitored agent</option>
+          </select>
+          <button id="startTimerBtnPro" class="btn primary" disabled style="padding:0.75rem 1.5rem; font-size:1rem;">Start</button>
+          <div id="timerRecommendationPro" class="timer-recommendation" aria-live="polite"></div>
+          <div id="recentTimersPro" class="timer-recent"></div>
+          <details id="timerOptions" class="optional-details"><summary>Description, prior hours and pinning</summary>
+          <label for="timerDescriptionPro" style="margin-bottom:0.25rem; font-weight:500;">Description (optional)</label>
+          <input id="timerDescriptionPro" type="text" list="recentDescriptionOptions" style="padding:0.5rem; margin-bottom:0.5rem; width:100%; border:1px solid #cbd5e1; border-radius:0.375rem;" placeholder="Optional label" />
+          <datalist id="recentDescriptionOptions"></datalist>
+          <label for="timerInitialPro" style="margin-bottom:0.25rem; font-weight:500;">Hours already spent (optional)</label>
+          <input id="timerInitialPro" type="number" min="0" step="0.1" style="padding:0.5rem; margin-bottom:0.5rem; width:100%; border:1px solid #cbd5e1; border-radius:0.375rem;" placeholder="e.g. 0.5" />
+          <button id="pinTimerPresetBtnPro" type="button" class="btn secondary" style="padding:0.5rem 0.9rem; font-size:0.9rem; margin:0 0.5rem 0.5rem 0;">Pin Timer</button>
+          </details>
+        </div>
+        <div id="runningTimerPro" class="card" style="display:none;">
+          <h3 style="margin:0 0 0.5rem 0; font-size:1.1rem; font-weight:600;">Running Timer</h3>
+          <p><strong>Project:</strong> <span id="runningProjectNamePro"></span></p>
+          <p><strong>Started:</strong> <span id="runningStartTimePro"></span></p>
+          <p><strong>Elapsed:</strong> <span id="runningElapsedPro"></span></p>
+          <button id="stopTimerBtnPro" class="btn danger">Stop</button>
+        </div>
+      </section>
+      <!-- Projects Section -->
+      <section id="projects" class="section" style="display:none;">
+        <h2 class="mb-4" style="font-size:1.25rem; font-weight:600;">Projects</h2>
+        <button id="toggleProjectCreateBtn" class="btn secondary project-create-toggle" type="button" aria-controls="projectCreateCard" aria-expanded="true">Hide project form</button>
+        <div id="projectCreateCard" class="card">
+          <h3 style="margin:0 0 0.5rem 0; font-size:1.1rem; font-weight:600;">New Project</h3>
+          <form id="projectFormPro" style="display:flex; flex-direction:column; gap:0.5rem;">
+            <label for="projectNamePro" style="font-weight:500;">Project Name</label>
+            <input id="projectNamePro" type="text" required style="padding:0.5rem; border:1px solid #cbd5e1; border-radius:0.375rem;" />
+            <label for="projectClientPro" style="font-weight:500;">Client (optional)</label>
+            <input id="projectClientPro" type="text" style="padding:0.5rem; border:1px solid #cbd5e1; border-radius:0.375rem;" />
+            <label for="projectScheduleTypePro" style="font-weight:500;">Project Type</label>
+            <select id="projectScheduleTypePro" style="padding:0.5rem; border:1px solid #cbd5e1; border-radius:0.375rem;">
+              <option value="deadline">Deadline budget</option>
+              <option value="weekly">Weekly pace, no deadline</option>
+            </select>
+            <label id="purposeLabel" for="hoursPurpose">Hours represent</label>
+            <select id="hoursPurpose"><option value="both">Target and cap</option><option value="goal">Target</option><option value="cap">Cap only</option></select>
+            <label for="projectBudgetPro" style="font-weight:500;">Budget Hours</label>
+            <input id="projectBudgetPro" type="number" min="0" step="0.1" style="padding:0.5rem; border:1px solid #cbd5e1; border-radius:0.375rem;" />
+            <label for="projectWeeklyHoursPro" style="font-weight:500;">Expected Hours / Week</label>
+            <input id="projectWeeklyHoursPro" type="number" min="0" step="0.1" style="padding:0.5rem; border:1px solid #cbd5e1; border-radius:0.375rem;" />
+            <label for="projectRatePro" style="font-weight:500;">Hourly Rate</label>
+            <input id="projectRatePro" type="number" min="0" step="0.01" required style="padding:0.5rem; border:1px solid #cbd5e1; border-radius:0.375rem;" />
+
+            <!-- Rounding selection: allow user to choose rounding interval for entries in minutes -->
+            <label for="projectRoundingPro" style="font-weight:500;">Rounding (minutes)</label>
+            <select id="projectRoundingPro" style="padding:0.5rem; border:1px solid #cbd5e1; border-radius:0.375rem;">
+              <option value="0">None</option>
+              <option value="5">5</option>
+              <option value="10">10</option>
+              <option value="15">15</option>
+            </select>
+            <label for="projectStartDatePro" style="font-weight:500;">Start Date</label>
+            <input id="projectStartDatePro" type="date" style="padding:0.5rem; border:1px solid #cbd5e1; border-radius:0.375rem;" />
+            <label for="projectDeadlinePro" style="font-weight:500;">Deadline</label>
+            <input id="projectDeadlinePro" type="date" style="padding:0.5rem; border:1px solid #cbd5e1; border-radius:0.375rem;" />
+            <button type="submit" class="btn primary" style="align-self:flex-start;">Add Project</button>
+          </form>
+        </div>
+        <label class="switch-label" style="margin:0.5rem 0 1rem;">
+          <input type="checkbox" id="showArchivedProjectsToggle" />
+          <span>Show archived projects</span>
+        </label>
+        <div id="projectsPageList"></div>
+      </section>
+      <!-- Entries Section -->
+      <section id="entries" class="section" style="display:none;">
+        <h2 class="mb-4" style="font-size:1.25rem; font-weight:600;">Time Entries</h2>
+        <div class="card">
+          <div style="margin-bottom:0.5rem; display:flex; justify-content:space-between; align-items:center;">
+            <h3 style="margin:0; font-size:1.1rem; font-weight:600;">Entries</h3>
+            <div class="entry-page-actions">
+              <button id="addManualEntryBtnPro" class="btn secondary">Add Manual Entry</button>
+              <button id="entryFiltersJump" type="button" class="btn secondary hidden">Filters</button>
+              <button id="toggleEntryGroupingBtn" class="btn secondary" type="button">Show Raw</button>
+              <!-- Toggle button to switch between showing recent entries and all entries -->
+              <button id="toggleEntriesViewBtn" class="btn secondary">Show All</button>
+            </div>
+          </div>
+          <form id="quickLogForm" class="quick-log-form">
+            <label for="quickLogInput">Quick log</label>
+            <div class="quick-log-row">
+              <input id="quickLogInput" type="text" placeholder="1.5h Project name work done yesterday" autocomplete="off" />
+              <button id="quickLogSubmitBtn" type="submit" class="btn primary">Log</button>
+            </div>
+          </form>
+          <div class="entry-toolbar">
+            <label class="entry-filter">
+              <span>Project</span>
+              <select id="entryProjectFilter">
+                <option value="">All projects</option>
+              </select>
+            </label>
+            <label class="entry-filter entry-filter-search">
+              <span>Search</span>
+              <input id="entrySearchInput" type="search" placeholder="Description, project, or client" autocomplete="off" />
+            </label>
+            <label class="entry-filter">
+              <span>From</span>
+              <input id="entryDateFromInput" type="date" />
+            </label>
+            <label class="entry-filter">
+              <span>To</span>
+              <input id="entryDateToInput" type="date" />
+            </label>
+            <label><input id="entryOverlap" type="checkbox" /> Include overlapping sessions in search</label>
+            <button id="entryDateClearBtn" type="button" class="btn secondary">Clear Dates</button>
+            <div id="entryDateQuickFilters" class="entry-date-quick-filters" aria-label="Quick date filters"></div>
+          </div>
+          <details id="billingViews" class="optional-details"><summary>Saved billing views</summary><div class="billing-view-toolbar">
+            <label for="billingPresetSelect">Billing views</label>
+            <select id="billingPresetSelect">
+              <option value="">Choose view...</option>
+            </select>
+            <button id="saveBillingViewBtn" type="button" class="btn secondary">Save View</button>
+            <button id="deleteBillingViewBtn" type="button" class="btn secondary">Delete View</button>
+          </div></details><div>
+            <button id="entryResultsJump" type="button" class="btn secondary hidden">Back to entries</button>
+          </div>
+          <div id="entrySummaryPro" class="entry-summary" aria-live="polite"></div>
+          <div id="entryBulkActions" class="entry-bulk-actions" aria-live="polite"></div>
+          <div id="manualEntryFormPro" class="manual-entry-panel hidden">
+            <h4 style="margin:0 0 0.5rem 0; font-size:1rem; font-weight:600;">New Manual Entry</h4>
+            <form id="manualFormPro" class="manual-entry-form">
+              <label for="manualProjectPro" style="font-weight:500;">Project</label>
+              <select id="manualProjectPro" style="padding:0.5rem; border:1px solid #cbd5e1; border-radius:0.375rem;"></select>
+              <label for="manualDescriptionPro" style="font-weight:500;">Description (optional)</label>
+              <input id="manualDescriptionPro" type="text" list="recentDescriptionOptions" placeholder="Optional label" style="padding:0.5rem; border:1px solid #cbd5e1; border-radius:0.375rem;" />
+              <label for="manualStartPro" style="font-weight:500;">Start Time (optional)</label>
+              <input id="manualStartPro" type="datetime-local" style="padding:0.5rem; border:1px solid #cbd5e1; border-radius:0.375rem;" />
+              <label for="manualEndPro" style="font-weight:500;">End Time (optional)</label>
+              <input id="manualEndPro" type="datetime-local" style="padding:0.5rem; border:1px solid #cbd5e1; border-radius:0.375rem;" />
+              <label for="manualHoursPro" style="font-weight:500;">Wall-Clock Hours</label>
+              <!-- Hours input with nudge buttons for +/-5 minutes -->
+              <div class="manual-hours-row">
+                <input id="manualHoursPro" type="number" min="0" step="0.1" style="flex:1; padding:0.5rem; border:1px solid #cbd5e1; border-radius:0.375rem;" placeholder="e.g. 2" />
+                <button type="button" id="manualMinus5Btn" class="btn secondary" style="padding:0.25rem 0.5rem; font-size:0.75rem;">-5m</button>
+                <button type="button" id="manualPlus5Btn" class="btn secondary" style="padding:0.25rem 0.5rem; font-size:0.75rem;">+5m</button>
+              </div>
+              <label for="manualFactorPro" style="font-weight:500;">Focus</label>
+              <select id="manualFactorPro" style="padding:0.5rem; border:1px solid #cbd5e1; border-radius:0.375rem;">
+                <option value="1" selected>100% - you</option>
+                <option value="1.5">150% - you + agent</option>
+                <option value="2">200% - you + 2+ agents</option>
+                <option value="0.5">50% - agent</option>
+                <option value="0.25">25% - unmonitored agent</option>
+              </select>
+              <div class="manual-entry-actions">
+                <button type="submit" class="btn primary">Save Entry</button>
+                <button type="button" id="cancelManualBtnPro" class="btn secondary">Cancel</button>
+              </div>
+            </form>
+          </div>
+          <div id="entryPagination" hidden style="display:none; flex-wrap:wrap; align-items:center; justify-content:center; gap:0.75rem; margin:1rem 0;"></div>
+          <div class="entry-table-scroll" tabindex="-1" aria-label="Time entries" role="region" style="overflow-x:auto;">
+            <table id="entriesTablePro" class="entry-table">
+              <thead>
+                <tr>
+                  <th>Select</th>
+                  <th>Project</th>
+                  <th>Description</th>
+                  <th>Start</th>
+                  <th>End</th>
+                  <th>Duration</th>
+                  <th>Focus</th>
+                  <th>Total</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="entriesTableBodyPro"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+      <section id="review" class="section" style="display:none">
+        <h2>Review</h2>
+        <div id="reviewContent"></div>
+      </section>
+      <!-- Import/Export Section -->
+      <section id="importExport" class="section" style="display:none;">
+        <h2 class="mb-4" style="font-size:1.25rem; font-weight:600;">Import / Export</h2>
+        <div class="card" style="margin-bottom:1rem;">
+          <h3 style="margin:0 0 0.5rem 0; font-size:1.1rem; font-weight:600;">Export Data</h3>
+          <button id="exportBtnPro" class="btn primary">Export JSON</button>
+        </div>
+        <div class="card">
+          <h3 style="margin:0 0 0.5rem 0; font-size:1.1rem; font-weight:600;">Import Data</h3>
+          <input aria-label="Select a TimeKeeper JSON backup" id="importInputPro" type="file" accept="application/json" />
+        </div>
+        <div class="card" style="margin-top:1rem;">
+          <h3>Recovery on this device</h3>
+          <button type="button" class="btn secondary" id="checkPrivateFeeds">Check feed access</button>
+          <p id="feedReadiness" class="status-muted" aria-live="polite"></p>
+          <p id="recoveryStatus" class="status-muted" aria-live="polite"></p>
+          <button type="button" class="btn primary" id="resumeWrites" hidden>Review and resume sync</button>
+          <div id="recoveryControls" hidden>
+            <label for="recoveryCopies">Saved before replacement or repair</label>
+            <select id="recoveryCopies" style="width:100%;margin:0.6rem 0"></select>
+            <button type="button" class="btn secondary" id="recoverProfile">Review recovery copy</button>
+            <button type="button" class="btn secondary" id="downloadRecovery">Export recovery copy</button>
+          </div>
+        </div>
+        <div class="card" style="margin-top:1rem;">
+          <h3 style="margin:0 0 0.5rem 0; font-size:1.1rem; font-weight:600;">Strava Export Import</h3>
+          <p class="status-muted">Import TimeKeeper-compatible Strava JSON or the activities.csv file from Strava's free data export.</p>
+          <input aria-label="Select Strava JSON or activities CSV" id="stravaImportInput" type="file" accept="application/json,.json,text/csv,.csv" />
+        </div>
+        <div class="card" style="margin-top:1rem;">
+          <h3 style="margin:0 0 0.5rem 0; font-size:1.1rem; font-weight:600;">AI Logging</h3>
+          <p id="codexIntegrationStatus" class="status-muted">Codex import is not configured.</p>
+          <div id="codexIntegrationSummary" class="codex-integration-summary"></div>
+          <div style="display:flex; flex-wrap:wrap; gap:0.5rem; margin-top:0.5rem;">
+            <button id="codexConfigBtn" class="btn secondary" type="button">Configure Codex</button>
+            <button id="codexPublishConfigBtn" class="btn secondary" type="button">Publish Config</button>
+            <button id="codexImportNowBtn" class="btn secondary" type="button">Import Codex</button>
+          </div>
+          <div class="agent-integration-controls">
+            <p id="claudeIntegrationStatus" class="status-muted">Claude import is OFF.</p>
+            <div style="display:flex; flex-wrap:wrap; gap:0.5rem;">
+              <button id="claudeConfigBtn" class="btn secondary" type="button">Configure Claude</button>
+              <button id="claudeImportNowBtn" class="btn secondary" type="button">Import Claude</button>
+            </div>
+          </div>
+          <div class="agent-integration-controls">
+            <p id="antigravityIntegrationStatus" class="status-muted">Antigravity import is OFF.</p>
+            <div style="display:flex; flex-wrap:wrap; gap:0.5rem;">
+              <button id="antigravityConfigBtn" class="btn secondary" type="button">Configure Antigravity</button>
+              <button id="antigravityImportNowBtn" class="btn secondary" type="button">Import Antigravity</button>
+            </div>
+          </div>
+          <div class="codex-context-controls">
+            <p id="codexContextStatus" class="status-muted">Private Codex context sync is checking GitHub.</p>
+            <div style="display:flex; flex-wrap:wrap; gap:0.5rem;">
+              <button id="connectCodexContextBtn" class="btn secondary" type="button">Enable Private Sync</button>
+              <button id="refreshCodexContextBtn" class="btn secondary" type="button">Sync Context Now</button>
+              <button id="disconnectCodexContextBtn" class="btn secondary" type="button">Pause Private Sync</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Auto Sync card: allows toggling automatic periodic export of data -->
+        <div class="card" style="margin-top:1rem;">
+          <h3 style="margin:0 0 0.5rem 0; font-size:1.1rem; font-weight:600;">Auto Data Sync</h3>
+          <label style="display:flex; align-items:center; gap:0.5rem; cursor:pointer;">
+            <input type="checkbox" id="autoSyncToggle" />
+            <span>Enable auto sync to local file</span>
+          </label>
+          <p id="autoSyncStatus" style="font-size:0.8rem; color:#64748b; margin-top:0.5rem;"></p>
+          <p id="autoSyncWarning" class="status-warning" style="display:none;"></p>
+          <p id="lastBackupStatus" class="status-muted" style="display:none;"></p>
+          <div id="backupHealthPanel" class="backup-health-panel"></div>
+        <!-- Button to choose backup directory when enabling auto sync -->
+        <div style="display:flex; flex-wrap:wrap; gap:0.5rem; margin-top:0.5rem;">
+          <button id="chooseBackupDirBtn" class="btn secondary">Set Backup Folder</button>
+          <button id="backupNowBtn" class="btn secondary">Backup Now</button>
+          <button id="verifyBackupBtn" class="btn secondary">Verify Backup</button>
+          <button id="mobileSyncSetupBtn" class="btn secondary">Sync Setup</button>
+          <button id="restoreBackupBtn" class="btn secondary">Restore Latest Backup</button>
+        </div>
+          <div id="backupSnapshotsPanel" class="backup-snapshots-panel"></div>
+        </div>
+        <div class="card" style="margin-top:1rem;">
+          <h3 style="margin:0 0 0.5rem 0; font-size:1.1rem; font-weight:600;">App Install &amp; Reminders</h3>
+          <div id="pwaStatusPanel" class="pwa-status-panel"></div>
+          <div class="reminder-settings">
+            <label class="switch-label">
+              <input type="checkbox" id="reminderEnableToggle" />
+              <span>Enable browser reminders</span>
+            </label>
+            <label>
+              <span>Timer reminder after</span>
+              <input id="reminderTimerMinutes" type="number" min="15" step="15" />
+              <span>minutes</span>
+            </label>
+            <label>
+              <span>Backup reminder after</span>
+              <input id="reminderBackupHours" type="number" min="1" step="1" />
+              <span>hours</span>
+            </label>
+            <button id="testReminderBtn" type="button" class="btn secondary">Test Reminder</button>
+          </div>
+          <p id="reminderStatus" class="status-muted"></p>
+        </div>
+      </section>
+
+      <!-- Workout Tracker Section (replaces Todo) -->
+      <section id="todo" class="section" style="display:none;">
+        <h2 class="mb-4" style="font-size:1.25rem; font-weight:600;">Workouts</h2>
+        <!-- Form to add a new workout -->
+        <div class="card" id="workoutEntriesCard" style="margin-bottom:1rem;">
+          <h3 style="margin:0 0 0.5rem 0; font-size:1.1rem; font-weight:600;">This Week's Activities</h3>
+          <button type="button" class="btn primary" id="logWorkoutNow">Log activity</button>
+          <p id="stravaFeedStatus" class="status-muted">Looking for activity history…</p>
+          <div id="workoutEntriesContent"></div>
+        </div>
+        <div class="card" id="fitnessSummaryCard" style="margin-bottom:1rem;">
+          <h3 style="margin:0 0 0.5rem 0; font-size:1.1rem; font-weight:600;">Fitness Summary</h3>
+          <div id="fitnessSummaryContent" class="fitness-summary">Calculating this week…</div>
+        </div>
+        <div class="card" style="margin-bottom:1rem;">
+          <h3 style="margin:0 0 0.5rem 0; font-size:1.1rem; font-weight:600;">Log Manual Activity</h3>
+          <form id="todoForm" style="display:flex; gap:0.5rem; flex-wrap:wrap; align-items:center;">
+            <label class="workout-field workout-name-field" for="todoName">Workout
+            <input id="todoName" type="text" required placeholder="Workout name" style="flex:2; padding:0.5rem; border:1px solid #cbd5e1; border-radius:0.375rem;" />
+            </label>
+            <label class="workout-field" for="todoIntensity">Intensity
+            <select id="todoIntensity" style="width:8rem; padding:0.5rem; border:1px solid #cbd5e1; border-radius:0.375rem;">
+              <option value="intense">Intense</option>
+              <option value="medium" selected>Medium</option>
+              <option value="light">Light</option>
+              <option value="custom">Custom</option>
+            </select>
+            </label>
+            <input
+              id="todoCustomIntensity"
+              aria-label="Custom workout points"
+              type="number"
+              min="0.01"
+              step="0.01"
+              inputmode="decimal"
+              placeholder="Points"
+              style="width:7rem; padding:0.5rem; border:1px solid #cbd5e1; border-radius:0.375rem; display:none;"
+            />
+            <label class="workout-field workout-date-field" for="todoWhen">Date and time
+            <input id="todoWhen" type="datetime-local" style="width:13rem; padding:0.5rem; border:1px solid #cbd5e1; border-radius:0.375rem;" />
+            </label>
+            <button type="submit" class="btn primary">Log</button>
+          </form>
+          <p style="margin:0.75rem 0 0; font-size:0.85rem; color:#475569;">Manual activities supplement Strava. Choose <strong>Custom</strong> to log a specific points value.</p>
+        </div>
+        <div class="card" id="workoutPresetsCard" style="margin-bottom:1rem;">
+          <h3 style="margin:0 0 0.5rem 0; font-size:1.1rem; font-weight:600;">Presets</h3>
+          <div id="workoutPresetsContent"></div>
+        </div>
+        <div class="card" id="stravaFeedCard" style="margin-bottom:1rem;">
+          <h3 style="margin:0 0 0.5rem 0; font-size:1.1rem; font-weight:600;">Latest Strava Activities</h3>
+          <ul id="stravaFeedList" class="strava-feed"></ul>
+        </div>
+        <div class="card" id="fitnessSettingsCard" style="margin-bottom:1rem;">
+          <h3 style="margin:0 0 0.5rem 0; font-size:1.1rem; font-weight:600;">Fitness Settings</h3>
+          <div id="fitnessSettingsContent"></div>
+        </div>
+      </section>
+
+      <!-- Grocery/Finances Section -->
+      <section id="grocery" class="section" style="display:none;">
+        <div class="finance-page-header">
+          <div>
+            <h2>Finances</h2>
+            <p>Spending and recorded net worth</p>
+          </div>
+        </div>
+        <nav id="financeViewNav" class="finance-view-tabs" aria-label="Finance views" role="tablist">
+          <button id="financeTabOverview" class="finance-view-tab active" type="button" role="tab" aria-selected="true" aria-controls="financeViewOverview" data-finance-view="overview">Overview</button>
+          <button id="financeTabSpending" class="finance-view-tab" type="button" role="tab" aria-selected="false" aria-controls="financeViewSpending" data-finance-view="spending">Spending</button>
+          <button id="financeTabWealth" class="finance-view-tab" type="button" role="tab" aria-selected="false" aria-controls="financeViewWealth" data-finance-view="wealth">Wealth</button>
+        </nav>
+
+        <div id="financeFreshness">
+          <p id="financeCoverage" class="status-muted"></p>
+          <label><input id="pauseShopping" type="checkbox" /> Pause purchase reminders</label>
+          <label><input id="hidePlanning" type="checkbox" /> Hide planning lists</label>
+        </div>
+        <div id="financeViewOverview" class="finance-view" role="tabpanel" aria-labelledby="financeTabOverview" data-finance-view-panel="overview">
+          <div id="financeOverviewStatus" class="finance-status-banner" role="status" aria-live="polite"></div>
+          <div id="financeEnvelopeGrid" class="finance-envelope-grid"></div>
+
+          <div class="card finance-quick-card">
+            <div class="finance-card-heading">
+              <div>
+                <p class="eyebrow">Log it now</p>
+                <h3>Quick purchase</h3>
+                <p>Record a direct expense against its budget envelope.</p>
+              </div>
+              <button id="financeQuickPurchaseMobileButton" class="btn secondary finance-mobile-only" type="button">Open purchase sheet</button>
+            </div>
+            <form id="financeQuickPurchaseForm" class="finance-form finance-quick-form">
+              <div class="finance-field">
+                <label for="financeQuickPurchaseName">Purchase name</label>
+                <input id="financeQuickPurchaseName" name="name" type="text" required autocomplete="off" placeholder="Coffee, train ticket…" />
+              </div>
+              <div class="finance-field">
+                <label for="financeQuickPurchaseCost">Cost (SEK)</label>
+                <input id="financeQuickPurchaseCost" name="cost" type="number" min="0" step="0.01" required inputmode="decimal" placeholder="0.00" />
+              </div>
+              <div class="finance-field">
+                <label for="financeQuickPurchaseBucket">Budget envelope</label>
+                <select id="financeQuickPurchaseBucket" name="budgetBucket">
+                  <option value="weekly">Weekly</option>
+                  <option value="monthly">Monthly</option>
+                  <option value="biannual">Six-month</option>
+                </select>
+              </div>
+              <div class="finance-field">
+                <label for="financeQuickPurchaseDate">Purchase date</label>
+                <input id="financeQuickPurchaseDate" name="purchasedDate" type="date" required />
+              </div>
+              <button id="financeQuickPurchaseSubmit" type="submit" class="btn primary">Log purchase</button>
+            </form>
+          </div>
+
+          <div class="card finance-overview-planning-card">
+            <div class="finance-card-heading">
+              <div>
+                <p class="eyebrow">Plan ahead</p>
+                <h3>Shopping List</h3>
+                <p>Keep a short planning list separate from accounting.</p>
+              </div>
+              <button class="btn secondary" type="button" data-finance-action="spending">Open Spending</button>
+            </div>
+            <form id="groceryForm" class="finance-form finance-planning-form">
+              <div class="finance-field">
+                <label for="groceryName">Item name</label>
+                <input id="groceryName" name="name" type="text" required placeholder="Planned purchase" />
+              </div>
+              <div class="finance-field">
+                <label for="groceryGroup">Planning horizon</label>
+                <select id="groceryGroup" name="planningGroup">
+                  <option value="soon">Soon</option>
+                  <option value="later">Later</option>
+                  <option value="recurring">Recurring review</option>
+                  <option value="someday">Someday</option>
+                </select>
+              </div>
+              <div class="finance-field">
+                <label for="groceryBudgetBucket">Budget envelope</label>
+                <select id="groceryBudgetBucket" name="budgetBucket">
+                  <option value="weekly">Weekly</option>
+                  <option value="monthly">Monthly</option>
+                  <option value="biannual">Six-month</option>
+                </select>
+              </div>
+              <div class="finance-field">
+                <label for="groceryEstimate">Estimate (SEK)</label>
+                <input id="groceryEstimate" name="estimate" type="number" min="0" step="0.01" inputmode="decimal" placeholder="Optional" />
+              </div>
+              <button type="submit" class="btn secondary">Add to plan</button>
+            </form>
+            <div id="financeOverviewPlans" class="finance-overview-plans"></div>
+          </div>
+
+          <div class="card finance-recurring-overview-card">
+            <div class="finance-card-heading">
+              <div>
+                <p class="eyebrow">Fixed costs</p>
+                <h3>Recurring payments</h3>
+                <p>Active monthly commitments are reserved in the monthly envelope.</p>
+              </div>
+              <button class="btn secondary" type="button" data-finance-action="recurring">Manage fixed costs</button>
+            </div>
+            <div id="financeOverviewRecurring" class="finance-recurring-summary"></div>
+          </div>
+
+          <div class="finance-link-grid" aria-label="Finance shortcuts">
+            <button type="button" class="btn secondary" data-finance-action="budget-settings">Budget settings</button>
+            <button type="button" class="btn secondary" data-finance-action="spending">Purchase planning</button>
+            <button type="button" class="btn secondary" data-finance-action="history">Purchase history</button>
+            <button type="button" class="btn secondary" data-finance-action="wealth">Wealth</button>
+          </div>
+        </div>
+
+        <div id="financeViewSpending" class="finance-view" role="tabpanel" aria-labelledby="financeTabSpending" data-finance-view-panel="spending" hidden>
+          <div class="finance-spending-layout">
+            <div class="card" id="financePlanningCard">
+              <div class="finance-card-heading">
+                <div>
+                  <p class="eyebrow">Planning horizons</p>
+                  <h3>Purchase planning</h3>
+                  <p>Soon, Later, and Someday are planning groups; the envelope is always independent.</p>
+                </div>
+              </div>
+              <div id="financePlanningGroups" class="finance-planning-groups">
+                <section class="finance-planning-group" data-planning-group="soon"><h4>Soon</h4><ul id="weeklyGroceryList"></ul></section>
+                <section class="finance-planning-group" data-planning-group="later"><h4>Later</h4><ul id="monthlyGroceryList"></ul></section>
+                <section class="finance-planning-group" data-planning-group="someday"><h4>Someday</h4><ul id="biannualGroceryList"></ul></section>
+                <section class="finance-planning-group" data-planning-group="recurring"><h4>Recurring review</h4><ul id="recurringGroceryList"></ul></section>
+              </div>
+              <div id="financeMigrationReview" class="finance-migration-review" hidden></div>
+            </div>
+
+            <div class="card" id="financeRecurringCard">
+              <div class="finance-card-heading">
+                <div>
+                  <p class="eyebrow">Fixed-cost manager</p>
+                  <h3>Recurring payments</h3>
+                  <p>Pause or end commitments without deleting their history.</p>
+                </div>
+                <button id="financeRecurringMobileButton" class="btn secondary finance-mobile-only" type="button">Add fixed cost</button>
+              </div>
+              <form id="financeRecurringForm" class="finance-form finance-recurring-form">
+                <div class="finance-field"><label for="financeRecurringName">Payment name</label><input id="financeRecurringName" name="name" type="text" required placeholder="Rent, subscription…" /></div>
+                <div class="finance-field"><label for="financeRecurringAmount">Amount (SEK)</label><input id="financeRecurringAmount" name="amount" type="number" min="0" step="0.01" required inputmode="decimal" /></div>
+                <div class="finance-field"><label for="financeRecurringDueDay">Due day (optional)</label><input id="financeRecurringDueDay" name="dueDay" type="number" min="1" max="31" step="1" placeholder="1–31" /></div>
+                <div class="finance-field"><label for="financeRecurringEffectiveDate">Effective date</label><input id="financeRecurringEffectiveDate" name="effectiveDate" type="date" required /></div>
+                <div class="finance-field"><label for="financeRecurringEndDate">End date (optional)</label><input id="financeRecurringEndDate" name="endDate" type="date" /></div>
+                <label class="finance-check-field" for="financeRecurringActive"><input id="financeRecurringActive" name="active" type="checkbox" checked /> Active</label>
+                <button type="submit" class="btn primary">Add payment</button>
+              </form>
+              <div id="financeRecurringList" class="finance-recurring-list"></div>
+            </div>
+          </div>
+
+          <div class="card finance-history-card" id="financeHistoryCard">
+            <div class="finance-card-heading">
+              <div><p class="eyebrow">Accounting</p><h3>Purchase history</h3><p>Edit dates and envelopes without losing the original record.</p></div>
+            </div>
+            <div class="finance-filter-grid" aria-label="Purchase history filters">
+              <div class="finance-field"><label for="financeHistoryPeriod">Period</label><select id="financeHistoryPeriod"><option value="all">All dates</option><option value="current-week">Current week</option><option value="current-month">Current month</option><option value="current-six-month">Current six-month period</option></select></div>
+              <div class="finance-field"><label for="financeHistoryBucket">Envelope</label><select id="financeHistoryBucket"><option value="all">All envelopes</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option><option value="biannual">Six-month</option></select></div>
+              <button id="financeHistoryClear" type="button" class="btn secondary">Clear filters</button>
+            </div>
+            <div id="financeHistoryTotals" class="finance-history-totals" role="status" aria-live="polite"></div>
+            <div id="financeHistoryList" class="finance-history-list"></div>
+            <ul id="archivedGroceryList" class="finance-history-legacy-list" aria-label="Purchase history"></ul>
+          </div>
+
+          <details id="financeBudgetSettings" class="finance-settings-card">
+            <summary>Budget settings and carry adjustments</summary>
+            <div class="finance-settings-body">
+              <p class="finance-help">Budgets use calendar periods: Monday–Sunday, calendar months, and January–June / July–December. Carry-over is signed and rolls forward at closure.</p>
+              <button id="financeBudgetMobileButton" type="button" class="btn secondary finance-mobile-only">Open adjustment sheet</button>
+              <form id="financeBudgetSettingsForm" class="finance-form finance-budget-form">
+                <div class="finance-budget-column"><h4>Weekly</h4><div class="finance-field"><label for="financeBudgetWeekly">Base budget (SEK)</label><input id="financeBudgetWeekly" type="number" min="0" step="0.01" required /></div><div class="finance-field"><label for="financeCarryWeekly">Opening carry (SEK)</label><input id="financeCarryWeekly" type="number" step="0.01" required /></div></div>
+                <div class="finance-budget-column"><h4>Monthly</h4><div class="finance-field"><label for="financeBudgetMonthly">Base budget (SEK)</label><input id="financeBudgetMonthly" type="number" min="0" step="0.01" required /></div><div class="finance-field"><label for="financeCarryMonthly">Opening carry (SEK)</label><input id="financeCarryMonthly" type="number" step="0.01" required /></div></div>
+                <div class="finance-budget-column"><h4>Six-month</h4><div class="finance-field"><label for="financeBudgetBiannual">Base budget (SEK)</label><input id="financeBudgetBiannual" type="number" min="0" step="0.01" required /></div><div class="finance-field"><label for="financeCarryBiannual">Opening carry (SEK)</label><input id="financeCarryBiannual" type="number" step="0.01" required /></div></div>
+                <button id="financeBudgetSettingsSave" type="submit" class="btn primary">Save budget settings</button>
+              </form>
+            </div>
+          </details>
+        </div>
+
+        <div id="financeViewWealth" class="finance-view" role="tabpanel" aria-labelledby="financeTabWealth" data-finance-view-panel="wealth" hidden>
+          <div id="wealthFreshnessBanner" class="wealth-command-header">
+            <div class="wealth-current-summary">
+              <p class="eyebrow">Net worth</p>
+              <h3 id="wealthCurrentValue" class="wealth-current-value">No snapshot yet</h3>
+              <p id="wealthCurrentAsOf" class="card-subtitle">Update wealth to establish a dated total.</p>
+              <p id="wealthCurrentPace" class="wealth-current-pace pending" role="status" aria-live="polite">Observed pace starts after 3 snapshots spanning 90 days.</p>
+            </div>
+            <div class="wealth-freshness-panel">
+              <span id="wealthFreshness" class="wealth-freshness-label empty">No snapshot yet</span>
+              <p id="wealthFreshnessDetail" class="wealth-freshness-detail">Your latest total will appear here with its actual date.</p>
+              <span id="wealthStatus" class="wealth-status wealth-status-empty">Needs first update</span>
+              <span class="wealth-header-stat-label">Change since prior snapshot</span>
+              <strong id="wealthChangeValue" class="wealth-header-stat-value">—</strong>
+              <p id="wealthChangeDetail" class="wealth-freshness-detail">A second dated snapshot will show change.</p>
+              <span class="wealth-header-stat-label">Composition</span>
+              <p id="wealthCompositionValue" class="wealth-freshness-detail">Available after a detailed account update.</p>
+            </div>
+            <div class="wealth-summary-actions">
+              <button id="wealthUpdateButton" type="button" class="btn primary wealth-mobile-only">Update wealth</button>
+              <button id="wealthGoalOpenButton" type="button" class="btn secondary wealth-mobile-only">Edit goal</button>
+            </div>
+          </div>
+
+          <div class="card wealth-goal-card" id="wealthGoalCard">
+            <div class="wealth-card-heading">
+              <div>
+                <p class="eyebrow">Goal status</p>
+                <h3 class="card-title">What the recorded trajectory suggests</h3>
+                <p id="wealthGoalStatusDetail" class="card-subtitle">Set a goal amount and date to see the required pace.</p>
+              </div>
+              <button id="wealthGoalEditButton" type="button" class="btn secondary finance-mobile-only">Edit goal</button>
+            </div>
+            <span id="wealthGoalStatus" class="wealth-status wealth-status-empty">Set a goal amount and date</span>
+            <p id="wealthProjectionUpdate" class="wealth-projection-update" role="status" aria-live="polite" hidden></p>
+            <div id="wealthMetricGrid" class="wealth-metric-grid wealth-goal-metric-grid"></div>
+            <form id="wealthGoalForm" class="wealth-goal-form wealth-desktop-form" novalidate>
+              <div class="finance-field"><label for="wealthGoalAmount">Goal amount (SEK)</label><input id="wealthGoalAmount" type="number" min="0.01" step="0.01" required class="wealth-input" placeholder="Enter a target" /></div>
+              <div class="finance-field"><label for="wealthGoalDate">Goal date</label><input id="wealthGoalDate" type="date" required class="wealth-input" aria-describedby="wealthGoalDateHelp" /><span id="wealthGoalDateHelp" class="field-help">Choose a date after today.</span></div>
+              <button id="wealthGoalApply" type="submit" class="btn primary">Save goal</button>
+            </form>
+            <details class="optional-details"><summary>Forecast assumptions</summary>
+              <div id="wealthGoalPlanSummary" class="wealth-summary" role="status" aria-live="polite"></div>
+            </details>
+          </div>
+
+          <div class="wealth-layout">
+            <div class="card wealth-history-card" id="wealthDashboardCard">
+              <div class="wealth-dashboard-header">
+                <div>
+                  <p class="eyebrow">History</p>
+                  <h3 class="card-title">Recorded net worth</h3>
+                  <p class="card-subtitle">Only recorded totals appear here. Plans and diagnostics stay separate.</p>
+                </div>
+                <div class="wealth-range-controls" role="group" aria-label="Wealth history range">
+                  <button id="wealthRangeOneYear" type="button" class="btn secondary" data-wealth-range="one-year" aria-pressed="true">One year</button>
+                  <button id="wealthRangeThreeYear" type="button" class="btn secondary" data-wealth-range="three-year" aria-pressed="false">Three years</button>
+                  <button id="wealthRangeAll" type="button" class="btn secondary" data-wealth-range="all" aria-pressed="false">All time</button>
+                </div>
+              </div>
+              <button id="wealthHistoryToggle" type="button" class="btn secondary wealth-history-toggle" aria-expanded="false">Show history chart</button>
+              <div id="wealthHistoryRegion" class="wealth-history-region">
+                <div class="wealth-chart-wrapper"><canvas id="wealthChart" aria-label="Recorded wealth and goal trajectory chart" role="img"></canvas></div>
+                <div id="wealthAccessibleSummary" class="wealth-accessible-summary" role="status" aria-live="polite"></div>
+                <p id="wealthChartFallback" class="wealth-chart-fallback">The text summary below is the accessible alternative to the chart.</p>
+                <div id="wealthTrendDiagnostic" class="wealth-trend-diagnostic"></div>
+              </div>
+            </div>
+
+            <div class="card wealth-update-card wealth-add-card">
+              <div class="wealth-add-header">
+                <div>
+                  <p class="eyebrow">Update</p>
+                  <h3 class="card-title">Update wealth</h3>
+                  <p class="card-subtitle">Use a quick total or the detailed account route on mobile.</p>
+                </div>
+                <button id="wealthSnapshotMobileButton" type="button" class="btn secondary finance-mobile-only">Open update sheet</button>
+              </div>
+              <form id="wealthEntryForm" class="wealth-entry-form wealth-desktop-form">
+                <div class="finance-field"><label for="wealthEntryDate">Snapshot date</label><input id="wealthEntryDate" type="date" required class="wealth-entry-input" aria-describedby="wealthEntryDateHelp" /></div>
+                <div class="finance-field"><label for="wealthEntryAmount">Net worth (SEK)</label><input id="wealthEntryAmount" type="number" step="0.01" required placeholder="Amount" class="wealth-entry-input" aria-describedby="wealthEntryAmountHelp" /><span id="wealthEntryAmountHelp" class="field-help">Enter your total as of the selected date. A negative total is valid when debts exceed assets.</span></div>
+                <div class="finance-field"><label for="wealthEntryNote">Note (optional)</label><input id="wealthEntryNote" type="text" placeholder="Note" class="wealth-entry-input" /></div>
+                <button type="submit" class="btn primary wealth-entry-submit">Update wealth</button>
+              </form>
+            </div>
+          </div>
+
+          <div class="card wealth-composition-card" id="wealthCompositionCard" hidden>
+            <div class="wealth-card-heading">
+              <div>
+                <p class="eyebrow">Composition</p>
+                <h3 class="card-title">Assets and debt</h3>
+                <p class="card-subtitle">Shown only when the latest snapshot includes account balances.</p>
+              </div>
+            </div>
+            <details class="optional-details"><summary>Account breakdown</summary><div id="wealthCompositionRows" class="wealth-composition-rows"></div></details>
+          </div>
+
+          <div class="card wealth-account-card" id="wealthAccountsCard">
+            <div class="wealth-card-heading">
+              <div>
+                <p class="eyebrow">Accounts</p>
+                <h3 class="card-title">Optional account tracking</h3>
+                <p class="card-subtitle">Liabilities are entered as positive balances and subtracted from assets.</p>
+              </div>
+              <button id="wealthAccountMobileButton" type="button" class="btn secondary finance-mobile-only">Add account</button>
+            </div>
+            <form id="wealthAccountForm" class="wealth-account-form wealth-desktop-form">
+              <div class="finance-field"><label for="wealthAccountName">Account name</label><input id="wealthAccountName" type="text" required placeholder="e.g. Savings" /></div>
+              <div class="finance-field"><label for="wealthAccountKind">Kind</label><select id="wealthAccountKind"><option value="asset">Asset</option><option value="liability">Liability</option></select></div>
+              <div class="finance-field"><label for="wealthAccountCategory">Category</label><input id="wealthAccountCategory" type="text" required value="other" placeholder="e.g. cash" /></div>
+              <button type="submit" class="btn primary">Add account</button>
+            </form>
+            <div id="wealthAccountsList" class="wealth-accounts-list"></div>
+          </div>
+
+          <div class="card wealth-import-card" id="wealthImportCard">
+            <div class="wealth-card-heading">
+              <div>
+                <p class="eyebrow">Import</p>
+                <h3 class="card-title">CSV account history</h3>
+                <p class="card-subtitle">Preview and validate <code>date, account, kind, category, balance, note</code> before anything is saved.</p>
+              </div>
+            </div>
+            <div class="wealth-import-controls">
+              <div class="finance-field"><label for="wealthCsvFile">CSV file</label><input id="wealthCsvFile" type="file" accept=".csv,text/csv" /></div>
+              <button id="wealthCsvPreviewButton" type="button" class="btn secondary">Preview CSV</button>
+              <label class="wealth-import-replace"><input id="wealthCsvReplace" type="checkbox" /> Replace existing dates</label>
+              <button id="wealthCsvApplyButton" type="button" class="btn primary" disabled>Apply import</button>
+            </div>
+            <div id="wealthCsvPreview" class="wealth-csv-preview" role="status" aria-live="polite">Choose a CSV to preview before importing.</div>
+          </div>
+
+          <div class="card wealth-history-list-card">
+            <div class="wealth-card-heading">
+              <div>
+                <p class="eyebrow">History actions</p>
+                <h3 class="card-title">Snapshot history</h3>
+                <p class="card-subtitle">Edit dates or totals, or delete with confirmation and undo.</p>
+              </div>
+            </div>
+            <div class="wealth-history-wrapper"><div class="wealth-history-scroll"><table class="wealth-history-table"><thead><tr><th scope="col">Date</th><th scope="col">Net worth</th><th scope="col">Type</th><th scope="col">Note</th><th scope="col">Actions</th></tr></thead><tbody id="wealthHistoryBody"></tbody></table><div id="wealthHistoryList" class="wealth-history-list"></div></div></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Mobile Company Operator Section -->
+      <section id="company" class="section" style="display:none;">
+        <div class="company-page-header">
+          <div>
+            <h2>Outreach</h2>
+            <p>Customer conversations, concrete next steps, and verified progress</p>
+          </div>
+          <div class="company-page-header-actions">
+            <button id="companyPageConnectBtn" type="button" class="btn secondary">Connect</button>
+            <button id="companyPageRefreshBtn" type="button" class="btn secondary">Refresh</button>
+          </div>
+        </div>
+        <div id="companyPageContent" class="company-page-content" aria-live="polite"></div>
+      </section>
+
+      <!-- AI Activity Section -->
+      <section id="codex" class="section" style="display:none;">
+        <div class="codex-page-header">
+          <h2>AI Activity</h2>
+          <div class="codex-page-actions">
+            <button id="codexMappingAuditBtn" type="button" class="btn secondary">Codex mapping audit</button>
+            <a href="codex-analysis.html" class="btn secondary">Codex analysis</a>
+            <button id="codexPageRefreshBtn" type="button" class="btn secondary">Refresh</button>
+          </div>
+        </div>
+        <div id="codexPageContent" class="codex-page-content" aria-live="polite"></div>
+      </section>
+
+      <!-- Analytics/Reports Section -->
+      <section id="analytics" class="section" style="display:none;">
+        <h2 class="mb-4" style="font-size:1.25rem; font-weight:600;">Reports</h2>
+        <div id="longTermStats" class="stats-grid"></div>
+        <!-- Heatmap card -->
+        <div class="card" style="margin-bottom:1rem;">
+          <h3 style="margin:0 0 0.5rem 0; font-size:1.1rem; font-weight:600;">Monthly Heatmap</h3>
+          <label for="heatmapSource">Calendar credit</label>
+          <select id="heatmapSource"><option value="all">All activity</option><option value="you">Only my entries</option><option value="agents">Imported agents</option></select>
+          <div id="heatmapContainer"></div>
+        </div>
+        <!-- Burndown charts card -->
+        <div class="card" style="margin-bottom:1rem;">
+          <h3 style="margin:0 0 0.5rem 0; font-size:1.1rem; font-weight:600;">Project Burndown Charts</h3>
+          <label for="burndownProjectSelect">Project</label>
+          <select id="burndownProjectSelect"></select>
+          <div id="burndownContainer"></div>
+        </div>
+        <!-- Hours by Project bar chart -->
+        <div class="card">
+          <h3 style="margin:0 0 0.5rem 0; font-size:1.1rem; font-weight:600;">Hours by Project (Month)</h3>
+          <canvas id="hoursByProjectChart" height="200"></canvas>
+        </div>
+        <!-- Scatter charts for project progress -->
+        <div class="card" id="weeklyScatterCard">
+          <h3 style="margin:0 0 0.5rem 0; font-size:1.1rem; font-weight:600;">Project Progress - Weekly (Expected vs Actual)</h3>
+          <canvas id="weeklyScatter" height="320"></canvas>
+        </div>
+        <div class="card" id="monthlyScatterCard">
+          <h3 style="margin:0 0 0.5rem 0; font-size:1.1rem; font-weight:600;">Project Progress - Monthly (Expected vs Actual)</h3>
+          <canvas id="monthlyScatter" height="320"></canvas>
+        </div>
+
+      </section>
+    </div>
+    <div id="mobileNowBar" class="mobile-now-bar hidden" aria-live="polite"></div>
+    <script type="module" src="src/main.mjs?v=74"></script>
+  </body>
+</html>
