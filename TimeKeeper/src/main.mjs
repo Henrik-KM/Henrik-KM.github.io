@@ -3398,19 +3398,16 @@ import {
     );
   }
 
-  // Focus model:
-  // - 100% means you are actively focused on a project.
-  // - 50% means an agent is working while you are not actively focused there.
-  // - 150% means you and one agent are working together.
-  // - 200% means you and two or more agents are working together.
-  // - 25% means an agent is working while you are only half-engaged or not monitoring it.
+  // Rates estimate equivalent work per active minute. Agent imports carry
+  // their own model-specific credit and can overlap other work.
+  let refreshTodayProgress = null;
   const DEFAULT_FOCUS_FACTOR = 1;
   const FOCUS_FACTOR_OPTIONS = [
-    { value: 1, label: '100% - you' },
-    { value: 1.5, label: '150% - you + agent' },
-    { value: 2, label: '200% - you + 2+ agents' },
-    { value: 0.5, label: '50% - agent' },
-    { value: 0.25, label: '25% - unmonitored agent' }
+    { value: 1, label: '100% · 60 min per hour' },
+    { value: 1.5, label: '150% · 90 min per hour' },
+    { value: 2, label: '200% · 120 min per hour' },
+    { value: 0.5, label: '50% · 30 min per hour' },
+    { value: 0.25, label: '25% · 15 min per hour' }
   ];
   function normalizeFocusFactor(value, fallback = DEFAULT_FOCUS_FACTOR) {
     const parsed = Number(value);
@@ -3422,6 +3419,7 @@ import {
     return Math.round(safeFactor * 100) + '%';
   }
   function getEntryFocusFactor(entry, _fallbackCount = 1) {
+    if (entry && isZeroCreditImport(entry)) return 0;
     const candidates = [
       entry && entry.focusFactor,
       entry && entry.manualFactor,
@@ -13677,6 +13675,8 @@ import {
     const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
     const lastMonthStart = new Date(now.getFullYear(), now.getMonth() - 1, 1);
     let todaySeconds = 0;
+    let todayTimerSeconds = 0;
+    let todayEntryCount = 0;
     let yesterdaySeconds = 0;
     let weekSeconds = 0;
     let monthSeconds = 0;
@@ -13730,13 +13730,19 @@ import {
       rolling90End: rolling90Bounds.endExclusive.getTime()
     };
     data.entries.forEach((entry) => {
-      if (entry.isRunning || !entry.duration) return;
+      if (entry.isRunning) return;
       const start = new Date(entry.startTime).getTime();
       const project = getEntryProject(entry);
-      const hours = entry.duration / 3600;
       if (!project) return;
-      if (start >= periodTimes.today) {
+      const isToday =
+        start >= periodTimes.today && start < periodTimes.rollingEnd;
+      if (isToday) todayEntryCount += 1;
+      if (!entry.duration) return;
+      const hours = entry.duration / 3600;
+      if (isToday) {
         todaySeconds += entry.duration;
+        if (getActivitySource(entry) === 'you')
+          todayTimerSeconds += entry.duration;
         todayRevenue += hours * project.hourlyRate;
       }
       if (start >= periodTimes.yesterday && start < periodTimes.today) {
@@ -13852,6 +13858,8 @@ import {
 
     return {
       todayHours,
+      todayTimerSeconds,
+      todayEntryCount,
       yesterdayHours,
       weekHours,
       weekTarget: weeklyTarget,
@@ -14295,15 +14303,17 @@ import {
         : 0;
     appendCodexMetric(
       grid,
-      'Effective time',
+      'Credited work',
       formatDuration(report.week.effectiveSeconds),
       `${formatDuration(report.week.wallSeconds)} active`
     );
     appendCodexMetric(
       grid,
-      'Focus conversion',
+      'Average credit rate',
       formatFocusPercent(weightedFocus),
-      'Effective time / active time'
+      report.week.wallSeconds > 0
+        ? `${formatGoalTime(Math.round(3600 * weightedFocus))} credited per active hour`
+        : 'No activity yet'
     );
 
     const overall = analytics?.overall;
@@ -14417,7 +14427,7 @@ import {
           'Effective',
           formatDuration(model.effectiveSeconds),
           'span',
-          `${formatDuration(model.wallSeconds)} active - ${formatFocusPercent(focus)} focus`
+          `${formatDuration(model.wallSeconds)} active · ${formatFocusPercent(focus)} credit`
         ],
         [
           'Measured effective',
@@ -15955,7 +15965,7 @@ import {
         : 0;
     appendCodexMetric(
       activityGrid,
-      'Credited Focus',
+      'Average credit rate',
       formatFocusPercent(weightedFocus),
       `${report.week.delegatedSessions} delegated sessions`
     );
@@ -16065,9 +16075,9 @@ import {
     );
     appendCodexMetric(
       bridgeGrid,
-      'Focus Policy',
+      'Credit policy',
       focusPolicyVersion > 0 ? `v${focusPolicyVersion}` : 'Unavailable',
-      'Model-family weighted; effort retained for analysis'
+      'Automatic credit by model family'
     );
     bridge.appendChild(bridgeGrid);
 
@@ -16218,7 +16228,7 @@ import {
               'h'
             : stats.todayHours.toFixed(1) + 'h · No target today',
         // Remove change label and comparison to yesterday per user request
-        icon: 'Day',
+        icon: 'Logged',
         // Revenue for today shown on this card
         revenue: stats.todayRevenue || 0
       },
@@ -17444,7 +17454,7 @@ import {
       : new Date(entry.startTime);
     const previous = Number(entry.effectiveSeconds) || 0;
     if (paused || Number.isNaN(last.getTime())) return previous;
-    const factor = getEntryActiveFactor(entry, getRunningEntries().length);
+    const factor = getEntryActiveFactor(entry);
     return Math.max(0, previous + ((now - last) / 1000) * factor);
   }
 
@@ -17646,6 +17656,23 @@ import {
     bar.appendChild(controls);
   }
 
+  // The target uses the local start day, just like completed entries and CSVs.
+  // Read accumulated credit, including paused time already earned, without
+  // writing partial entries or applying the current factor to the entire span.
+  function runningCreditToday(entries, now) {
+    const { start, endExclusive } = getRollingWindowBounds(now, 1);
+    let credit = 0;
+    let pace = 0;
+    for (const entry of entries) {
+      if (!entry.isRunning) continue;
+      const began = new Date(entry.startTime);
+      if (!(began >= start && began < endExclusive)) continue;
+      credit += Math.floor(getRunningEntryEffectiveSeconds(entry, now));
+      if (!isTimerPaused(entry)) pace += getEntryActiveFactor(entry);
+    }
+    return { credit, pace };
+  }
+
   function computeTimerStats() {
     const context = getCurrentWeekPlanningContext();
     const now = new Date();
@@ -17653,6 +17680,7 @@ import {
       .filter((project) => isProjectActive(project, now))
       .map((project) => getProjectDailyPlan(project, null, context));
     const todayStart = context.todayStart.getTime();
+    const tomorrow = addLocalDays(context.todayStart, 1).getTime();
     const projectIds = new Set(data.projects.map((project) => project.id));
     let todaySeconds = 0;
     data.entries.forEach((entry) => {
@@ -17660,7 +17688,8 @@ import {
         !entry.isRunning &&
         entry.duration &&
         projectIds.has(entry.projectId) &&
-        new Date(entry.startTime).getTime() >= todayStart
+        new Date(entry.startTime).getTime() >= todayStart &&
+        new Date(entry.startTime).getTime() < tomorrow
       ) {
         todaySeconds += entry.duration;
       }
@@ -17713,7 +17742,7 @@ import {
       toolbar.appendChild(totalElapsedP);
       const timeLeftTodayP = document.createElement('p');
       timeLeftTodayP.innerHTML =
-        '<strong>Time Left Today:</strong> <span id="runningTimeLeftToday"></span>';
+        '<strong>At current pace:</strong> <span id="runningTimeLeftToday"></span>';
       timeLeftTodayP.style.marginBottom = '0.5rem';
       toolbar.appendChild(timeLeftTodayP);
       // Display the sum of all active focus factors.
@@ -17871,51 +17900,28 @@ import {
         runningDiv.appendChild(row);
       });
       // Start an interval that updates all running timers every second
-      const statsSnapshot = computeTimerStats();
-      const dailyTargetHours = Math.max(
-        0,
-        Number(statsSnapshot.dailyTarget) || 0
-      );
-      const completedTodayHours = Math.max(
-        0,
-        Number(statsSnapshot.todayHours) || 0
-      );
+      let statsSnapshot = computeTimerStats();
+      let snapshotDay = new Date().toDateString();
       const tick = () => {
         if (document.hidden) return;
         const now = new Date();
         renderMobileNowBar(now);
+        if (snapshotDay !== now.toDateString()) {
+          snapshotDay = now.toDateString();
+          statsSnapshot = computeTimerStats();
+          if (activeSectionId === 'dashboard') updateDashboard();
+        }
+        if (activeSectionId === 'dashboard') refreshTodayProgress?.(now);
         if (activeSectionId !== 'timer') return;
-        const todayStart = new Date(
-          now.getFullYear(),
-          now.getMonth(),
-          now.getDate()
-        );
         let totalEarned = 0;
         let totalElapsedSeconds = 0;
         let totalFactor = 0;
-        let runningTodayEffectiveSeconds = 0;
         runningEntries.forEach((entry) => {
-          // Compute effective elapsed time: accumulate effectiveSeconds plus time since last update times current factor
           const paused = isTimerPaused(entry);
-          const last = entry.lastUpdateTime
-            ? new Date(entry.lastUpdateTime)
-            : new Date(entry.startTime);
-          const prev = entry.effectiveSeconds || 0;
           const factor = getEntryActiveFactor(entry, runningEntries.length);
-          const extra = paused ? 0 : ((now - last) / 1000) * factor;
-          const effective = prev + extra;
+          const effective = getRunningEntryEffectiveSeconds(entry, now);
           totalElapsedSeconds += effective;
           if (!paused) totalFactor += factor;
-          // For "Time Left Today", estimate only today's contribution from running timers.
-          const entryStart = new Date(entry.startTime);
-          if (entryStart >= todayStart) {
-            runningTodayEffectiveSeconds += effective;
-          } else if (last >= todayStart) {
-            runningTodayEffectiveSeconds += extra;
-          } else if (todayStart < now) {
-            runningTodayEffectiveSeconds +=
-              ((now - todayStart) / 1000) * factor;
-          }
           // Update elapsed display
           const elapsedSpan = document.getElementById(
             'runningElapsed-' + entry.id
@@ -17950,21 +17956,22 @@ import {
           totalElapsedSpan.textContent = formatDuration(
             Math.floor(totalElapsedSeconds)
           );
-        const todayProgressHours =
-          completedTodayHours + runningTodayEffectiveSeconds / 3600;
-        const remainingGoalHours = Math.max(
+        const { credit, pace } = runningCreditToday(runningEntries, now);
+        const remaining = Math.max(
           0,
-          dailyTargetHours - todayProgressHours
+          (statsSnapshot.dailyTarget - statsSnapshot.todayHours) * 3600 - credit
         );
-        const secondsLeft =
-          totalFactor > 0
-            ? Math.ceil((remainingGoalHours / totalFactor) * 3600)
-            : 0;
         const timeLeftTodaySpan = document.getElementById(
           'runningTimeLeftToday'
         );
         if (timeLeftTodaySpan)
-          timeLeftTodaySpan.textContent = formatDuration(secondsLeft);
+          timeLeftTodaySpan.textContent = !statsSnapshot.dailyTarget
+            ? 'No target today'
+            : remaining < 0.001
+              ? 'Target met'
+              : pace > 0
+                ? formatDuration(Math.ceil(remaining / pace - 1e-8))
+                : 'No active pace';
         const totalFactorSpan = document.getElementById('runningTotalFactor');
         if (totalFactorSpan)
           totalFactorSpan.textContent = Math.round(totalFactor * 100) + '%';
@@ -18014,7 +18021,12 @@ import {
     const running = getRunningEntries()[0] || null;
     const label = card.querySelector('span');
     const value = card.querySelector('strong');
-    if (label) label.textContent = running ? 'Running now' : 'Timer';
+    if (label)
+      label.textContent = running
+        ? isTimerPaused(running)
+          ? 'Paused'
+          : 'Running now'
+        : 'Timer';
     if (value)
       value.textContent = running
         ? getEntryProject(running)?.name || 'Running timer'
@@ -20307,6 +20319,12 @@ import {
     panel.classList.add('mobile-today-panel');
     const running = runningEntries[0] || null;
     const runningProject = running ? getEntryProject(running) : null;
+    const runningProjectIds = new Set(
+      runningEntries.map((entry) => String(entry.projectId))
+    );
+    const suggested =
+      recommendation &&
+      getStartableTimerProject(recommendation.project.id, runningProjectIds);
     const workoutSummary = getWorkoutMobileSummary();
     const codexUsage = getCodexUsageSummary();
     ensureWealthData();
@@ -20315,21 +20333,6 @@ import {
       new Date(),
       data.wealthSettings
     );
-    const header = document.createElement('div');
-    header.className = 'mobile-today-header';
-    const title = document.createElement('div');
-    title.className = 'today-command-title';
-    title.textContent = 'Today';
-    header.appendChild(title);
-    const target = document.createElement('div');
-    target.className = 'today-command-meta';
-    target.textContent =
-      stats.dailyTarget > 0
-        ? 'Target · ' + stats.dailyTarget.toFixed(1) + 'h'
-        : 'No target today';
-    header.appendChild(target);
-    panel.appendChild(header);
-    dailyCredit(panel);
     const primary = document.createElement('div');
     primary.className = 'mobile-today-primary';
     const appendTodayCard = (label, value, className, onClick, detail = '') => {
@@ -20353,48 +20356,51 @@ import {
       return card;
     };
     appendTodayCard(
-      running ? 'Running now' : 'Timer',
+      running ? (isTimerPaused(running) ? 'Paused' : 'Running now') : 'Timer',
       running ? runningProject?.name || 'Running timer' : 'No active timer',
       running ? 'warm' : '',
       () => activateSection('timer')
     );
+    if (suggested) {
+      appendTodayCard('Start · 100%', suggested.name, 'primary', () => {
+        startTimerShortcut(
+          {
+            project: suggested,
+            description: '',
+            focusFactor: DEFAULT_FOCUS_FACTOR
+          },
+          { navigate: true }
+        );
+      });
+    } else if (runningEntries.length === 1) {
+      const paused = isTimerPaused(running);
+      appendTodayCard(
+        'Timer · ' + formatFocusPercent(getEntryActiveFactor(running)),
+        paused ? 'Resume' : 'Pause',
+        'primary',
+        () => (paused ? resumeTimer(running.id) : pauseTimer(running.id))
+      );
+    } else {
+      appendTodayCard(
+        running ? 'Manage timers' : 'Timer',
+        running ? activeEntries.length + ' active' : 'Choose project',
+        'primary',
+        () => activateSection('timer')
+      );
+    }
     appendTodayCard(
-      recommendation
-        ? 'Start · 100%'
-        : activeEntries.length
-          ? 'Manage timers'
-          : 'Timer',
-      recommendation
-        ? recommendation.project.name
-        : activeEntries.length
-          ? `${activeEntries.length} active`
-          : stats.dailyTarget > 0
-            ? 'Caught up'
-            : 'Choose project',
-      'primary',
+      'Time log',
+      stats.todayEntryCount +
+        (stats.todayEntryCount === 1 ? ' entry' : ' entries'),
+      '',
       () => {
-        if (recommendation) {
-          startTimerShortcut(
-            {
-              project: recommendation.project,
-              description: '',
-              focusFactor: DEFAULT_FOCUS_FACTOR
-            },
-            { navigate: true }
-          );
-        } else {
-          activateSection('timer');
-        }
+        const date = formatLocalDateString(new Date());
+        activateSection('entries');
+        applyEntryFilterSnapshot({ from: date, to: date, showAll: true });
       }
     );
     appendTodayCard(
-      'Credited today',
-      formatDuration(Math.round(stats.todayHours * 3600)),
-      '',
-      () => activateSection('entries')
-    );
-    appendTodayCard(
-      'Daily workout target',
+      'Workout target',
       workoutSummary.label,
       workoutSummary.tone,
       () => openMobileWorkoutSheet(getFavoriteWorkoutPreset())
@@ -20413,9 +20419,6 @@ import {
     }
     panel.appendChild(primary);
 
-    const runningProjectIds = new Set(
-      runningEntries.map((entry) => String(entry.projectId))
-    );
     renderMobileMostUsedTimers(panel, runningProjectIds);
 
     const actions = document.createElement('div');
@@ -20451,6 +20454,7 @@ import {
       actions.appendChild(button);
     });
     if (actionConfigs.length) panel.appendChild(actions);
+    renderTodayContext(panel);
 
     if (
       wealthFreshness.status === 'stale' &&
@@ -20474,18 +20478,96 @@ import {
     return true;
   }
 
-  function dailyCredit(panel) {
-    const bounds = getRollingWindowBounds(new Date(), 1);
-    const amounts = computeRollingSourceTotals(data.entries, bounds);
+  function formatGoalTime(seconds) {
+    if (seconds <= 0) return '0m';
+    if (seconds < 60) return seconds + 's';
+    const minutes = Math.round(seconds / 60);
+    return minutes < 60
+      ? minutes + 'm'
+      : Math.floor(minutes / 60) +
+          'h ' +
+          String(minutes % 60).padStart(2, '0') +
+          'm';
+  }
+
+  function renderTodayProgress(panel, stats, runningEntries) {
+    const template = /** @type {HTMLTemplateElement} */ (
+      document.getElementById('todayProgressTemplate')
+    );
+    const card = /** @type {HTMLElement} */ (
+      template.content.firstElementChild.cloneNode(true)
+    );
+    panel.appendChild(card);
+    const field = (name) => card.querySelector('.day-goal-' + name);
+    const result = field('result');
+    const earned = field('earned');
+    const target = field('target');
+    const track = field('track');
+    const fill = field('fill');
+    const percent = field('percent');
+    const live = field('live');
+    const timers = field('timers');
+    const agents = field('agents');
+    const targetSeconds = Math.ceil(stats.dailyTarget * 3600 - 1e-8);
+    const completed = Math.floor(stats.todayHours * 3600 + 1e-8);
+    const timerSeconds = Math.floor(stats.todayTimerSeconds);
+    const agentSeconds = Math.max(0, completed - timerSeconds);
+    target.hidden = track.hidden = percent.hidden = !targetSeconds;
+    agents.textContent = formatDuration(agentSeconds);
+
+    // Reuse the timer tick. Only the live numbers change, so keyboard focus,
+    // the scroll position and all controls stay put even on long histories.
+    const set = (el, text) => {
+      if (el.textContent !== text) el.textContent = text;
+    };
+    refreshTodayProgress = (now) => {
+      const { credit, pace } = runningCreditToday(runningEntries, now);
+      const total = completed + credit;
+      const gap = targetSeconds - total;
+      live.hidden = pace <= 0;
+      set(timers, formatDuration(timerSeconds + credit));
+      const finalMinute = gap > 0 && gap < 60;
+      set(
+        earned,
+        (finalMinute ? formatDuration(total) : formatGoalTime(total)) +
+          ' credited'
+      );
+      if (!targetSeconds) {
+        set(result, 'No target today');
+        return;
+      }
+      set(
+        target,
+        'Target ' +
+          (finalMinute && targetSeconds % 60
+            ? formatDuration(targetSeconds)
+            : formatGoalTime(targetSeconds))
+      );
+      const met = gap <= 0;
+      const ratio = Math.min(1, total / targetSeconds);
+      const progress = met ? 100 : Math.min(99, Math.round(100 * ratio));
+      // Subtract the same whole-minute values visible on the card. Only
+      // actual credit can complete the target, even in the final minute.
+      const displayGap =
+        gap < 60
+          ? gap
+          : (Math.round(targetSeconds / 60) - Math.round(total / 60)) * 60;
+      set(result, met ? 'Target met' : formatGoalTime(displayGap) + ' left');
+      set(percent, progress + '%');
+      track.setAttribute('aria-valuenow', String(progress));
+      track.setAttribute(
+        'aria-valuetext',
+        formatDuration(total) + ' of ' + formatDuration(targetSeconds)
+      );
+      fill.style.width = ratio * 100 + '%';
+      card.classList.toggle('day-goal-met', met);
+    };
+    refreshTodayProgress(new Date());
+  }
+
+  function renderTodayContext(panel) {
     const status = document.createElement('div');
     status.className = 'today-credit';
-    const sources = document.createElement('span');
-    sources.textContent =
-      'You ' +
-      formatDuration(amounts.you) +
-      ' · Agents ' +
-      formatDuration(amounts.total - amounts.you);
-    status.appendChild(sources);
     const projects = data.projects
       .filter((p) => isProjectActive(p))
       .map((p) => {
@@ -20549,7 +20631,7 @@ import {
     status.appendChild(save);
     const changes = data.importReview?.length || 0;
     review.textContent = changes
-      ? 'Review ' + changes + ' import changes'
+      ? changes + (changes === 1 ? ' import update' : ' import updates')
       : 'Review activity';
     review.onclick = () => activateSection('review');
     status.appendChild(review);
@@ -20561,6 +20643,7 @@ import {
     if (!panel) return;
     syncTodayCommandPanelVisibility();
     if (!shouldShowTodayCommandPanel()) return;
+    refreshTodayProgress = null;
     panel.innerHTML = '';
     panel.classList.remove('mobile-today-panel');
     if (
@@ -20595,7 +20678,7 @@ import {
         const quick = document.createElement('button');
         quick.className = 'mobile-today-card';
         quick.textContent =
-          'Daily workout target · ' + getWorkoutMobileSummary().label;
+          'Workout target · ' + getWorkoutMobileSummary().label;
         quick.onclick = () =>
           openMobileWorkoutSheet(getFavoriteWorkoutPreset());
         panel.appendChild(quick);
@@ -20607,6 +20690,7 @@ import {
     const stats = computeGlobalStats();
     const recommendation = getRecommendedProjectForToday();
     const settings = ensureReminderSettings();
+    renderTodayProgress(panel, stats, runningEntries);
     if (
       renderMobileTodayCommandPanel({
         panel,
@@ -20622,24 +20706,7 @@ import {
 
     const audit = getLocalDataAudit();
 
-    const header = document.createElement('div');
-    header.className = 'today-command-header';
-    const title = document.createElement('div');
-    title.className = 'today-command-title';
-    title.textContent = 'Today';
-    header.appendChild(title);
-    const meta = document.createElement('div');
-    meta.className = 'today-command-meta';
-    meta.textContent =
-      stats.dailyTarget > 0
-        ? formatDuration(Math.round(stats.todayHours * 3600)) +
-          ' / ' +
-          stats.dailyTarget.toFixed(1) +
-          'h'
-        : 'No target today';
-    header.appendChild(meta);
-    panel.appendChild(header);
-    dailyCredit(panel);
+    renderTodayContext(panel);
     const grid = document.createElement('div');
     grid.className = 'today-command-grid';
     const addItem = (label, value, tone = '') => {
@@ -21242,6 +21309,8 @@ import {
         label: `${formatFocusPercent(currentFactor)} - current`
       });
     }
+    const initialStart = toDateTimeInputValue(entry.startTime);
+    const initialEnd = toDateTimeInputValue(entry.endTime);
     const values = await openFormDialog({
       title: 'Edit Entry',
       fields: [
@@ -21262,14 +21331,14 @@ import {
           name: 'startTime',
           label: 'Start Time',
           type: 'datetime-local',
-          value: toDateTimeInputValue(entry.startTime),
+          value: initialStart,
           required: true
         },
         {
           name: 'endTime',
           label: 'End Time',
           type: 'datetime-local',
-          value: toDateTimeInputValue(entry.endTime),
+          value: initialEnd,
           required: true
         },
         {
@@ -21290,13 +21359,20 @@ import {
       showToast('Choose a valid project.');
       return;
     }
-    const parsedStart = parseDateTimeInput(values.startTime);
-    const parsedEnd = parseDateTimeInput(values.endTime);
-    if (!parsedStart) {
+    // The form shows only minutes. Keep the exact timestamps unless edited.
+    const startChanged = values.startTime !== initialStart;
+    const endChanged = values.endTime !== initialEnd;
+    const parsedStart = startChanged
+      ? parseDateTimeInput(values.startTime)
+      : new Date(entry.startTime);
+    const parsedEnd = endChanged
+      ? parseDateTimeInput(values.endTime)
+      : new Date(entry.endTime);
+    if (!parsedStart || Number.isNaN(parsedStart.getTime())) {
       showToast('Enter a valid start time.');
       return;
     }
-    if (!parsedEnd) {
+    if (!parsedEnd || Number.isNaN(parsedEnd.getTime())) {
       showToast('Enter a valid end time.');
       return;
     }
@@ -21308,26 +21384,32 @@ import {
       showToast('End time cannot be in the future.');
       return;
     }
-    const focusFactor = normalizeFocusFactor(values.focusFactor);
+    const focusFactor =
+      currentFactor === 0 && values.focusFactor === '0'
+        ? 0
+        : normalizeFocusFactor(values.focusFactor);
     const snapshot = cloneData();
     entry.projectId = project.id;
     entry.description = String(values.description || '').trim();
-    entry.startTime = parsedStart.toISOString();
-    entry.endTime = parsedEnd.toISOString();
-    entry.duration = Math.floor(
-      Math.max(0, (parsedEnd.getTime() - parsedStart.getTime()) / 1000) *
-        focusFactor
-    );
-    entry.elapsedSeconds = Math.floor(
-      Math.max(0, (parsedEnd.getTime() - parsedStart.getTime()) / 1000)
-    );
-    entry.focusFactor = focusFactor;
-    entry.manualFactor = focusFactor;
-    entry.isRunning = false;
-    delete entry.effectiveSeconds;
-    delete entry.lastUpdateTime;
-    delete entry.factor;
-    delete entry.pausedAt;
+    // Imports can exclude long idle gaps. Metadata changes must preserve their
+    // recorded credit, and a rate-only edit applies to active time.
+    if (startChanged || endChanged || focusFactor !== currentFactor) {
+      if (startChanged) entry.startTime = parsedStart.toISOString();
+      if (endChanged) entry.endTime = parsedEnd.toISOString();
+      const elapsed =
+        startChanged || endChanged
+          ? (parsedEnd.getTime() - parsedStart.getTime()) / 1000
+          : getEntryElapsedSeconds(entry);
+      if (startChanged || endChanged)
+        entry.elapsedSeconds = Math.floor(elapsed);
+      entry.duration = Math.floor(elapsed * focusFactor);
+      entry.focusFactor = focusFactor;
+      entry.manualFactor = focusFactor;
+      delete entry.effectiveSeconds;
+      delete entry.lastUpdateTime;
+      delete entry.factor;
+      delete entry.pausedAt;
+    }
     saveData();
     refreshAllViews();
     offerUndo('Entry updated.', snapshot);
@@ -22061,7 +22143,7 @@ import {
           appendEntryCell(
             tr,
             'Duration',
-            entry.duration
+            !entry.isRunning && entry.duration != null
               ? `${formatDuration(entry.duration)} eff / ${formatDuration(getEntryElapsedSeconds(entry))} active`
               : entry.isRunning
                 ? 'Running...'
@@ -22953,7 +23035,7 @@ import {
       updatePwaStatusPanel();
     });
     navigator.serviceWorker
-      .register('./service-worker.js?v=79')
+      .register('./service-worker.js?v=80')
       .then((registration) => {
         pendingServiceWorkerRegistration = registration;
         if (registration.waiting) updatePwaStatusPanel();

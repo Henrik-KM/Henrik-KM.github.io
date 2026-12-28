@@ -4503,6 +4503,148 @@ tr:nth-child(even) td {
   margin-top: 0.4rem;
 }
 
+.day-goal {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.4rem;
+  color: #10233d;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3;
+}
+.day-goal [hidden] {
+  display: none;
+}
+.day-goal-header,
+.day-goal-summary,
+.day-goal-sources {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.65rem;
+}
+.day-goal-header {
+  align-items: center;
+}
+.day-goal h2 {
+  margin: 0;
+  font-size: 1.28rem;
+  font-weight: 750;
+  letter-spacing: -0.035em;
+  color: inherit;
+}
+.day-goal-percent {
+  background: #e9f0ff;
+  color: #184cb9;
+  border-radius: 0.5rem;
+  padding: 0.18rem 0.55rem;
+  font-weight: 750;
+  font-size: 0.95rem;
+  margin-left: auto;
+}
+.day-goal-live {
+  color: #116652;
+  font-size: 0.82rem;
+  font-weight: 650;
+}
+.day-goal-live::before {
+  content: '';
+  display: inline-block;
+  background: #128260;
+  width: 0.48rem;
+  height: 0.48rem;
+  border-radius: 50%;
+  margin: 0 0.32rem 0.05rem 0;
+}
+.day-goal-result {
+  font-size: clamp(1.7rem, 8vw, 2.1rem);
+  font-weight: 760;
+  line-height: 1.15;
+  letter-spacing: -0.045em;
+  overflow-wrap: anywhere;
+}
+.day-goal-summary {
+  justify-content: space-between;
+  color: #334963;
+  font-size: 0.94rem;
+  font-weight: 600;
+}
+.day-goal-track {
+  overflow: hidden;
+  border-radius: 1rem;
+  height: 0.62rem;
+  background: #dde6f4;
+  margin-block: 0.16rem;
+}
+.day-goal-fill {
+  background: #2559db;
+  border-radius: inherit;
+  height: 100%;
+}
+.day-goal-met .day-goal-fill {
+  background: #0d8065;
+}
+.day-goal-met .day-goal-percent {
+  background: #e2f6ef;
+  color: #076046;
+}
+.day-goal-sources {
+  font-size: 0.85rem;
+  justify-content: space-between;
+  color: #455a73;
+}
+.day-goal-sources strong {
+  font-weight: 650;
+  color: #182f4b;
+  white-space: nowrap;
+}
+.mobile-today-panel .day-goal {
+  border-radius: 1rem;
+  background: #fff;
+  border: 1px solid #d6e1f1;
+  box-shadow: 0 2px 6px rgba(16, 44, 90, 0.045);
+  padding: 0.9rem 1rem;
+}
+@media (min-width: 769px) {
+  .today-command-panel:not(.mobile-today-panel) .day-goal {
+    grid-template-columns: minmax(12rem, 0.6fr) minmax(17rem, 1fr);
+    gap: 0.35rem 2rem;
+    align-items: center;
+  }
+  .day-goal-header,
+  .day-goal-result {
+    grid-column: 1;
+  }
+  .day-goal-header {
+    grid-row: 1;
+  }
+  .day-goal-result {
+    grid-row: 2 / 4;
+  }
+  .day-goal-summary {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .day-goal-track {
+    grid-column: 2;
+    grid-row: 2;
+  }
+  .day-goal-sources {
+    grid-column: 2;
+    grid-row: 3;
+  }
+}
+@media (max-width: 380px) {
+  .mobile-today-panel .day-goal {
+    padding: 0.8rem;
+  }
+  .day-goal-summary {
+    font-size: 0.87rem;
+  }
+  .day-goal-sources {
+    font-size: 0.8rem;
+  }
+}
 .today-credit {
   display: flex;
   align-items: center;
@@ -4510,11 +4652,11 @@ tr:nth-child(even) td {
   flex-wrap: wrap;
   font-size: 0.92rem;
   line-height: 1.45;
-  margin-block: 0.6rem;
-  color: #273950;
+  margin-block: 0;
+  color: #475569;
 }
 .today-credit span {
-  font-weight: 650;
+  font-weight: 500;
 }
 .today-credit button {
   cursor: pointer;

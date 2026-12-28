@@ -10,7 +10,7 @@
     <title>TimeKeeper Pro - Offline</title>
     <!-- Chart.js for graphs -->
     <script defer src="src/shared/vendor/chart.umd.js?v=4.6.1"></script>
-    <link rel="stylesheet" href="style.css?v=53">
+    <link rel="stylesheet" href="style.css?v=54">
   </head>
   <body>
     <div class="sidebar" role="navigation" aria-label="Main navigation">
@@ -35,6 +35,27 @@
         <a class="app-brand" href="#dashboard" aria-label="TimeKeeper Today"><img src="assets/timekeeper-icon.svg" alt="" width="28" height="28" />TimeKeeper</a>
         <time id="appDate" class="app-date"></time>
       </header>
+      <template id="todayProgressTemplate">
+        <section class="day-goal" aria-labelledby="dayGoalTitle" aria-live="off">
+          <div class="day-goal-header">
+            <h2 id="dayGoalTitle">Today</h2>
+            <span class="day-goal-live" hidden>Live</span>
+            <span class="day-goal-percent"></span>
+          </div>
+          <div class="day-goal-result"></div>
+          <div class="day-goal-summary">
+            <span class="day-goal-earned"></span>
+            <span class="day-goal-target"></span>
+          </div>
+          <div class="day-goal-track" role="progressbar" aria-label="Today's target" aria-valuemin="0" aria-valuemax="100">
+            <div class="day-goal-fill"></div>
+          </div>
+          <div class="day-goal-sources">
+            <span>Timers <strong class="day-goal-timers"></strong></span>
+            <span>Agents <strong class="day-goal-agents"></strong></span>
+          </div>
+        </section>
+      </template>
       <div id="todayCommandPanel" class="today-command-panel" aria-live="polite"></div>
       <div id="mobileSyncStatus" class="mobile-sync-status" aria-live="polite"></div>
       <!-- Dashboard Section -->
@@ -64,11 +85,11 @@
           <!-- Allow the user to choose the initial focus factor when starting a timer -->
           <label for="startFactorPro" style="margin-bottom:0.25rem; font-weight:500;">Focus</label>
           <select id="startFactorPro" style="padding:0.5rem; margin-bottom:0.5rem; width:100%; border:1px solid #cbd5e1; border-radius:0.375rem;">
-            <option value="1" selected>100% - you</option>
-            <option value="1.5">150% - you + agent</option>
-            <option value="2">200% - you + 2+ agents</option>
-            <option value="0.5">50% - agent</option>
-            <option value="0.25">25% - unmonitored agent</option>
+            <option value="1" selected>100% · 60 min per hour</option>
+            <option value="1.5">150% · 90 min per hour</option>
+            <option value="2">200% · 120 min per hour</option>
+            <option value="0.5">50% · 30 min per hour</option>
+            <option value="0.25">25% · 15 min per hour</option>
           </select>
           <button id="startTimerBtnPro" class="btn primary" disabled style="padding:0.75rem 1.5rem; font-size:1rem;">Start</button>
           <div id="timerRecommendationPro" class="timer-recommendation" aria-live="polite"></div>
@@ -212,11 +233,11 @@
               </div>
               <label for="manualFactorPro" style="font-weight:500;">Focus</label>
               <select id="manualFactorPro" style="padding:0.5rem; border:1px solid #cbd5e1; border-radius:0.375rem;">
-                <option value="1" selected>100% - you</option>
-                <option value="1.5">150% - you + agent</option>
-                <option value="2">200% - you + 2+ agents</option>
-                <option value="0.5">50% - agent</option>
-                <option value="0.25">25% - unmonitored agent</option>
+                <option value="1" selected>100% · 60 min per hour</option>
+                <option value="1.5">150% · 90 min per hour</option>
+                <option value="2">200% · 120 min per hour</option>
+                <option value="0.5">50% · 30 min per hour</option>
+                <option value="0.25">25% · 15 min per hour</option>
               </select>
               <div class="manual-entry-actions">
                 <button type="submit" class="btn primary">Save Entry</button>
@@ -812,6 +833,6 @@
       </section>
     </div>
     <div id="mobileNowBar" class="mobile-now-bar hidden" aria-live="polite"></div>
-    <script type="module" src="src/main.mjs?v=74"></script>
+    <script type="module" src="src/main.mjs?v=75"></script>
   </body>
 </html>
