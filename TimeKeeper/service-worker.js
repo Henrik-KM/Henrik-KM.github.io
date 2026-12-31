@@ -3,13 +3,13 @@
 const sw = /** @type {ServiceWorkerGlobalScope} */ (
   /** @type {unknown} */ (self)
 );
-const CACHE_NAME = 'timekeeper-app-v80';
+const CACHE_NAME = 'timekeeper-app-v81';
 const APP_SHELL = [
   './',
   './index.html',
   './codex-analysis.html',
   './style.css?v=54',
-  './src/main.mjs?v=75',
+  './src/main.mjs?v=76',
   './src/shared/vendor/chart.umd.js?v=4.6.1',
   './src/features/agents/activity.mjs?v=1',
   './src/features/claude/policy.mjs?v=3',

@@ -16518,9 +16518,11 @@ import {
         });
         div.appendChild(list);
       }
+      statsGrid.appendChild(div);
       if (card.rollingWindowDays === 90)
-        document.getElementById('longTermStats').replaceChildren(div);
-      else statsGrid.appendChild(div);
+        document
+          .getElementById('longTermStats')
+          .replaceChildren(div.cloneNode(true));
     });
     reportSource = {
       profile: data,
@@ -23035,7 +23037,7 @@ import {
       updatePwaStatusPanel();
     });
     navigator.serviceWorker
-      .register('./service-worker.js?v=80')
+      .register('./service-worker.js?v=81')
       .then((registration) => {
         pendingServiceWorkerRegistration = registration;
         if (registration.waiting) updatePwaStatusPanel();
